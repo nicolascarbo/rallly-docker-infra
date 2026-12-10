@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+env:
+  RALLLY_FORK_REPO: sarahkenne/rallly
+  RALLLY_FORK_REF: main
+
 jobs:
   validate:
     name: Validate compose + scan
@@ -59,9 +63,49 @@ jobs:
           ignore-unfixed: true
           exit-code: "0"
 
+  build-rallly:
+    name: Build Rallly (fork)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.RALLLY_FORK_REPO }}
+          ref: ${{ env.RALLLY_FORK_REF }}
+
+      - id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/rallly" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          build-args: SELF_HOSTED=true
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ github.sha }}
+            ${{ steps.img.outputs.name }}:latest
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   deploy:
     name: Deploy to Énov VM
-    needs: validate
+    needs: [validate, build-rallly]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: [self-hosted, enov]
     concurrency:
