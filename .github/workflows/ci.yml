@@ -1,0 +1,51 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate compose + scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - name: Trivy config scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+
+  deploy:
+    name: Deploy to Énov VM
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, enov]
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy
+        env:
+          ENV_FILE: /opt/rallly/.env
+        run: |
+          test -f "$ENV_FILE"
+          docker compose -p rallly --env-file "$ENV_FILE" pull
+          docker compose -p rallly --env-file "$ENV_FILE" up -d --remove-orphans
+          docker compose -p rallly --env-file "$ENV_FILE" up -d --force-recreate caddy
+          docker compose -p rallly --env-file "$ENV_FILE" ps
