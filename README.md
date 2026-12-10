@@ -105,7 +105,7 @@ Préparation de la VM :
 
 Réglage GitHub obligatoire, car le dépôt est public : Settings → Actions → General → Fork pull request workflows → « Require approval for all outside collaborators ». Sans lui, une PR externe pourrait exécuter du code sur la VM.
 
-Limites actuelles : le workflow déploie les images upstream, sans build ni push GHCR (à venir avec le fork de Rallly). Les scans Trivy (config et images) sont informatifs (`exit-code: "0"`).
+Limites actuelles : au merge sur `master`, la CI construit le fork (`hlaclau/rallly-school-fork`, branche `main`), pousse l'image sur `ghcr.io/<owner>/rallly-school-fork` (`latest` + SHA), puis déploie. Les scans Trivy (config et images) sont informatifs (`exit-code: "0"`).
 
 ## Écarts local / VM
 
@@ -133,7 +133,7 @@ En place :
 
 - Un seul port publié (Caddy). Bases de données et stockage sont sur le réseau `backend`, interne et sans accès extérieur.
 - `read_only`, `cap_drop: ALL` et `no-new-privileges` sur tous les services (détail dans « Durcissement et scan d'images »).
-- Secrets hors dépôt (`.env` ignoré), variables obligatoires sans valeur par défaut, images à version épinglée (sauf Rallly : `lukevella/rallly:4`).
+- Secrets hors dépôt (`.env` ignoré), variables obligatoires sans valeur par défaut, images à version épinglée (sauf Rallly : image du fork, tag `latest` sur GHCR).
 - Accès à Rallly limité aux groupes `rallly-admins` et `rallly-users` d'Authentik.
 - Dépôt public : les workflows des PR externes exigent une approbation, car le runner exécute du code sur la VM.
 
