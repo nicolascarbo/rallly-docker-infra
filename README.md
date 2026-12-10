@@ -8,18 +8,50 @@ Infrastructure Docker du projet « Dev avec Docker » (M2 DEVFULLSTACK) : revers
 
 ```mermaid
 flowchart TD
-    navigateur["Navigateur"] -->|"HTTP : application et redirections OIDC"| caddy["Caddy : seul port publié"]
-    caddy -->|"HTTP : Authentik"| auth["authentik-server"]
-    caddy -->|"HTTP : Rallly"| rallly["Rallly"]
-    caddy -->|"HTTP : interface mail"| mailpit["Mailpit"]
+    navigateur["Navigateur"]
+    subgraph proxy["Réseau proxy uniquement"]
+        caddy["Caddy : seul port publié"]
+    end
+    subgraph commun["Réseaux proxy et backend"]
+        auth["authentik-server"]
+        worker["authentik-worker"]
+        rallly["Rallly"]
+        mailpit["Mailpit"]
+    end
+    subgraph backend["Réseau backend uniquement - interne"]
+        authdb["authentik-db"]
+        ralldb["rallly-db"]
+        garage["Garage"]
+    end
+    subgraph volumes["Volumes persistants"]
+        v_authdb[("authentik-db")]
+        v_authdata[("authentik-data")]
+        v_templates[("authentik-templates")]
+        v_ralldb[("rallly-db")]
+        v_meta[("garage-meta")]
+        v_data[("garage-data")]
+    end
+
+    navigateur -->|"HTTP : application et redirections OIDC"| caddy
+    caddy -->|"HTTP : Authentik"| auth
+    caddy -->|"HTTP : Rallly"| rallly
+    caddy -->|"HTTP : interface mail"| mailpit
     rallly -->|"HTTP : découverte OIDC via l'adresse Authentik"| caddy
-    auth -->|"PostgreSQL"| authdb["authentik-db"]
-    worker["authentik-worker"] -->|"PostgreSQL"| authdb
-    rallly -->|"PostgreSQL"| ralldb["rallly-db"]
-    rallly -->|"S3"| garage["Garage"]
+    auth -->|"PostgreSQL"| authdb
+    worker -->|"PostgreSQL"| authdb
+    rallly -->|"PostgreSQL"| ralldb
+    rallly -->|"S3"| garage
     auth -->|"SMTP"| mailpit
     worker -->|"SMTP"| mailpit
     rallly -->|"SMTP"| mailpit
+    authdb --- v_authdb
+    auth --- v_authdata
+    worker --- v_authdata
+    auth --- v_templates
+    worker --- v_templates
+    ralldb --- v_ralldb
+    garage --- v_meta
+    garage --- v_data
 ```
 
 - Réseau `proxy` : Caddy et les services web. Caddy y porte les alias des noms d'hôte, donc Rallly joint Authentik avec la même URL que le navigateur (nécessaire à l'OIDC).
