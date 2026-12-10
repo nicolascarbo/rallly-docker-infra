@@ -89,6 +89,12 @@ services:
   authentik-worker:
     <<: *authentik
     command: worker
+    # Démarre après le server : évite la course à l'initialisation du volume authentik-data.
+    depends_on:
+      authentik-db:
+        condition: service_healthy
+      authentik-server:
+        condition: service_healthy
     networks: [proxy, backend]
 
   rallly:
@@ -100,6 +106,9 @@ services:
         condition: service_healthy
       garage:
         condition: service_started
+      # La découverte OIDC se fait au démarrage : Authentik doit déjà répondre.
+      authentik-server:
+        condition: service_healthy
     environment:
       NEXT_PUBLIC_BASE_URL: ${PUBLIC_SCHEME:-http}://${RALLLY_HOST}
       SECRET_PASSWORD: ${SECRET_PASSWORD:?SECRET_PASSWORD requis}
