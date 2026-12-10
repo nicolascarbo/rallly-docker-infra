@@ -113,7 +113,13 @@ services:
 
   rallly:
     <<: *hardened
-    image: ${RALLLY_IMAGE:-lukevella/rallly:4}
+    # Fork du projet, construit depuis GitHub (pas d'image publiée).
+    build:
+      context: ${RALLLY_GIT_URL:-https://github.com/hlaclau/rallly-school-fork.git#main}
+      dockerfile: ./apps/web/Dockerfile
+      args:
+        SELF_HOSTED: "true"
+    image: ${RALLLY_IMAGE:-rallly-school-fork:local}
     restart: unless-stopped
     tmpfs:
       - /tmp
