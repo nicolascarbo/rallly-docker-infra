@@ -18,7 +18,7 @@ flowchart TD
         rallly["Rallly"]
         mailpit["Mailpit"]
     end
-    subgraph backend["Réseau backend uniquement - interne"]
+    subgraph backend["Réseau backend uniquement"]
         authdb["authentik-db"]
         ralldb["rallly-db"]
         garage["Garage"]
@@ -54,8 +54,10 @@ flowchart TD
     garage --- v_data
 ```
 
-- Réseau `proxy` : Caddy et les services web. Caddy y porte les alias des noms d'hôte, donc Rallly joint Authentik avec la même URL que le navigateur (nécessaire à l'OIDC).
-- Réseau `backend` : interne, sans accès extérieur. Bases de données et stockage ne publient aucun port.
+- Le navigateur atteint Caddy, seul service publiant un port sur l'hôte ; il route les requêtes vers les interfaces Authentik, Rallly et Mailpit.
+- Les groupes indiquent l'appartenance aux réseaux : `backend` est déclaré `internal: true` ; les services du groupe central sont aussi connectés à `proxy`.
+- Pour les échanges OIDC concernés, Rallly utilise l'adresse d'Authentik via Caddy, comme le navigateur lors de ses redirections.
+- Les volumes conservent les données persistantes ; les traits sans flèche indiquent leurs montages, pas des flux réseau.
 
 ## Démarrage local
 
