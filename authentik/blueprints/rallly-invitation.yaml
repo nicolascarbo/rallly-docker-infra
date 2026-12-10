@@ -1,0 +1,156 @@
+# Blueprint Authentik : invitation d'un utilisateur externe.
+# Flux : lien d'invitation -> formulaire d'inscription -> utilisateur créé dans rallly-users -> connexion.
+# Lien : <PUBLIC_SCHEME>://<AUTHENTIK_HOST>/if/flow/rallly-invitation/?itoken=<id de l'invitation>
+version: 1
+metadata:
+  name: Rallly - Invitation externe
+  labels:
+    blueprints.goauthentik.io/instantiate: "true"
+entries:
+  # Même groupe que dans rallly-sso.yaml : redéfini ici (idempotent) pour ne pas dépendre de
+  # l'ordre d'application des blueprints.
+  - model: authentik_core.group
+    id: group-users
+    identifiers:
+      name: rallly-users
+    attrs:
+      is_superuser: false
+
+  # --- Champs du formulaire ----------------------------------------------------------------
+  - model: authentik_stages_prompt.prompt
+    id: prompt-username
+    identifiers:
+      name: rallly-invitation-username
+    attrs:
+      field_key: username
+      label: Nom d'utilisateur
+      type: username
+      required: true
+      order: 0
+
+  - model: authentik_stages_prompt.prompt
+    id: prompt-name
+    identifiers:
+      name: rallly-invitation-name
+    attrs:
+      field_key: name
+      label: Nom complet
+      type: text
+      required: true
+      order: 10
+
+  - model: authentik_stages_prompt.prompt
+    id: prompt-email
+    identifiers:
+      name: rallly-invitation-email
+    attrs:
+      field_key: email
+      label: Email
+      type: email
+      required: true
+      order: 20
+
+  - model: authentik_stages_prompt.prompt
+    id: prompt-password
+    identifiers:
+      name: rallly-invitation-password
+    attrs:
+      field_key: password
+      label: Mot de passe
+      type: password
+      required: true
+      order: 30
+
+  - model: authentik_stages_prompt.prompt
+    id: prompt-password-repeat
+    identifiers:
+      name: rallly-invitation-password-repeat
+    attrs:
+      field_key: password_repeat
+      label: Mot de passe (confirmation)
+      type: password
+      required: true
+      order: 40
+
+  # --- Stages ------------------------------------------------------------------------------
+  - model: authentik_stages_invitation.invitationstage
+    id: stage-invitation
+    identifiers:
+      name: rallly-invitation-check
+    attrs:
+      # Sans jeton d'invitation valide, le flux s'arrête : pas d'inscription libre.
+      continue_flow_without_invitation: false
+
+  - model: authentik_stages_prompt.promptstage
+    id: stage-prompt
+    identifiers:
+      name: rallly-invitation-prompt
+    attrs:
+      fields:
+        - !KeyOf prompt-username
+        - !KeyOf prompt-name
+        - !KeyOf prompt-email
+        - !KeyOf prompt-password
+        - !KeyOf prompt-password-repeat
+
+  - model: authentik_stages_user_write.userwritestage
+    id: stage-user-write
+    identifiers:
+      name: rallly-invitation-user-write
+    attrs:
+      user_creation_mode: always_create
+      create_users_as_inactive: false
+      # L'utilisateur invité rejoint automatiquement rallly-users (accès à Rallly, rien d'autre).
+      create_users_group: !KeyOf group-users
+
+  - model: authentik_stages_user_login.userloginstage
+    id: stage-user-login
+    identifiers:
+      name: rallly-invitation-login
+    attrs: {}
+
+  # --- Flux --------------------------------------------------------------------------------
+  - model: authentik_flows.flow
+    id: flow-invitation
+    identifiers:
+      slug: rallly-invitation
+    attrs:
+      name: Invitation Rallly
+      title: Bienvenue ! Crée ton compte pour accéder à Rallly
+      designation: enrollment
+      authentication: none
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf flow-invitation
+      stage: !KeyOf stage-invitation
+      order: 10
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf flow-invitation
+      stage: !KeyOf stage-prompt
+      order: 20
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf flow-invitation
+      stage: !KeyOf stage-user-write
+      order: 30
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf flow-invitation
+      stage: !KeyOf stage-user-login
+      order: 40
+
+  # --- Invitation de démonstration ---------------------------------------------------------
+  # Réutilisable (single_use: false) pour la démo ; l'identifiant (UUID) à mettre dans
+  # ?itoken= se lit dans Authentik : Directory > Invitations. En usage réel : single_use: true.
+  - model: authentik_stages_invitation.invitation
+    identifiers:
+      name: demo-invite-externe
+    attrs:
+      single_use: false
+      flow: !KeyOf flow-invitation
+      fixed_data: {}

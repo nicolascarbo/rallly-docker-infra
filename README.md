@@ -59,7 +59,9 @@ Les variables de la première section (hôtes, port, schéma) peuvent rester tel
 | `GARAGE_RPC_SECRET` | Secret interne de Garage (64 caractères hexadécimaux) | `openssl rand -hex 32` |
 | `S3_ACCESS_KEY_ID` | Clé d'accès S3, format imposé : `GK` + 24 caractères hexadécimaux | `echo "GK$(openssl rand -hex 12)"` |
 | `S3_SECRET_ACCESS_KEY` | Secret S3 (64 caractères hexadécimaux) | `openssl rand -hex 32` |
-| `OIDC_*` | SSO Rallly, à remplir après avoir créé le provider dans Authentik | laisser vide au début |
+| `OIDC_CLIENT_ID` | Client OIDC, partagé entre le blueprint Authentik et Rallly | `openssl rand -hex 16` |
+| `OIDC_CLIENT_SECRET` | Secret OIDC, partagé idem | `openssl rand -hex 32` |
+| `OIDC_DISCOVERY_URL` | URL de découverte OIDC (change avec `AUTHENTIK_HOST`/schéma) | `http://auth.localhost/application/o/rallly/.well-known/openid-configuration` |
 
 ## Déploiement VM Énov
 
@@ -79,9 +81,20 @@ Réglage GitHub obligatoire, car le dépôt est public : Settings → Actions �
 
 Limites actuelles : le workflow déploie les images upstream, sans build ni push GHCR (à venir avec le fork de Rallly). Le scan Trivy est informatif (`exit-code: "0"`).
 
+## Authentik (blueprints)
+
+La config Authentik est versionnée dans `authentik/blueprints/` (montée dans `/blueprints/custom`) et appliquée au démarrage, sans clic :
+
+- `rallly-sso.yaml` : provider + application OIDC `rallly`, groupes `rallly-admins` (superuser Authentik) et `rallly-users`, policies d'accès. Un utilisateur sans l'un de ces groupes est refusé sur Rallly.
+- `rallly-invitation.yaml` : flux d'invitation externe `rallly-invitation`. L'invité remplit un formulaire et est créé dans `rallly-users`. Sans jeton valide, le flux s'arrête.
+
+Inviter un externe : Authentik > Directory > Invitations > `demo-invite-externe` (ou en créer une), puis ouvrir `http://auth.localhost/if/flow/rallly-invitation/?itoken=<id>`.
+
+Statut des blueprints : Authentik > Customization > Blueprints.
+
 ## Reste à faire
 
-- [ ] Configurer le SSO Authentik → Rallly, les groupes/policies et l'invitation externe
+- [x] Blueprints Authentik (SSO, groupes/policies, invitation externe) : à valider en conditions réelles
 - [ ] Durcissement et scan d'images
 - [ ] CI/CD (GitHub Actions → GHCR)
 - [ ] Fork de Rallly et features (plafond de participants, expiration, liste d'attente)
