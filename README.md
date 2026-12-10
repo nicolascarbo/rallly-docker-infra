@@ -63,6 +63,32 @@ Les variables de la première section (hôtes, port, schéma) peuvent rester tel
 | `OIDC_CLIENT_SECRET` | Secret OIDC, partagé idem | `openssl rand -hex 32` |
 | `OIDC_DISCOVERY_URL` | URL de découverte OIDC (change avec `AUTHENTIK_HOST`/schéma) | `http://auth.localhost/application/o/rallly/.well-known/openid-configuration` |
 
+## Durcissement et scan d'images
+
+Tous les services tournent en lecture seule (`read_only`), sans capabilities (`cap_drop: ALL`) et avec `no-new-privileges`. Exceptions minimales :
+
+- Postgres garde `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID` et `SETUID`, nécessaires à son démarrage.
+- Garage reste en root : ses volumes appartiennent à root.
+- Authentik, Rallly, Caddy et Mailpit tournent en non-root.
+
+Le workflow CI scanne chaque image du Compose avec Trivy (failles HIGH et CRITICAL **ayant un correctif**). Le scan est informatif : il ne bloque pas le déploiement.
+
+| Image | Paquets système | Binaires / dépendances |
+|---|---|---|
+| `lukevella/rallly:4` | 15 HIGH | 29 HIGH (Node.js) |
+| `ghcr.io/goauthentik/server` | 135 HIGH, 1 CRITICAL | 30 HIGH (Python) |
+| `axllent/mailpit` | 29 HIGH, 2 CRITICAL | 53 HIGH, 1 CRITICAL (binaire Go) |
+| `caddy` | 42 HIGH, 2 CRITICAL | 63 HIGH, 4 CRITICAL (binaire Go) |
+| `postgres` 16 et 18 | 0 | 25 HIGH, 1 CRITICAL (binaire `gosu`) |
+| `dxflrs/garage` | 0 | 0 |
+
+Lecture des résultats :
+
+- Les failles viennent des images officielles, pas de notre code : elles se corrigent en changeant de version de l'image, pas dans ce dépôt.
+- Les binaires Go (Caddy, Mailpit, `gosu`) sont compilés avec une version du langage qui a des correctifs depuis.
+- L'exposition est réduite : un seul port publié, bases sur un réseau interne, conteneurs en lecture seule sans capabilities, ce qui limite l'exploitation d'une faille.
+- Suite possible : mettre à jour les tags des images, puis rendre le scan bloquant (`exit-code: "1"`).
+
 ## Déploiement VM Énov
 
 Le workflow `.github/workflows/ci.yml` valide le Compose et scanne la config avec Trivy (PR et push sur `master`). Sur un push sur `master`, il déploie sur la VM via un runner GitHub self-hosted (label `enov`).
