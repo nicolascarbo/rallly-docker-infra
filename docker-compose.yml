@@ -45,7 +45,7 @@ services:
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     ports:
-      - "${BIND_ADDR:-127.0.0.1}:${HTTP_PORT:-80}:8080"
+      - "${BIND_ADDR:-127.0.0.1}:${HTTP_PORT:-80}:80"
     environment:
       PUBLIC_SCHEME: ${PUBLIC_SCHEME:-http}
       AUTHENTIK_HOST: ${AUTHENTIK_HOST:?AUTHENTIK_HOST requis}
