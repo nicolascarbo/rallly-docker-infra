@@ -2,7 +2,7 @@
 
 Infrastructure Docker du projet « Dev avec Docker » (M2 DEVFULLSTACK) : reverse proxy **Caddy**, SSO **Authentik** (OIDC) et **Rallly** (fork avec features), le tout en Compose.
 
-> État : stack locale en cours de mise en place. Déploiement VM Énov, CI/CD et features à venir.
+> État : stack locale et VM Énov opérationnelles (Caddy, Authentik/SSO, Rallly, CI/CD). Fork de Rallly et features à venir.
 
 ## Architecture
 
@@ -81,6 +81,43 @@ Réglage GitHub obligatoire, car le dépôt est public : Settings → Actions �
 
 Limites actuelles : le workflow déploie les images upstream, sans build ni push GHCR (à venir avec le fork de Rallly). Le scan Trivy est informatif (`exit-code: "0"`).
 
+## Écarts local / VM
+
+Le même `docker-compose.yml` et les mêmes images sont utilisés partout. Seuls l'environnement et le mode de lancement changent :
+
+| | Local | VM Énov (`10.2.192.5`) |
+|---|---|---|
+| Noms d'hôte | `*.localhost` | `*.10.2.192.5.nip.io` (résolu vers l'IP de la VM) |
+| Accès | `127.0.0.1:80` | `10.2.192.5:80`, via le VPN NetBird |
+| Fichier `.env` | `./.env`, copié de `.env.example` | `/opt/rallly/.env`, secrets générés sur la VM |
+| Lancement | `docker compose up -d` à la main | automatique par la CI à chaque push sur `master` |
+| Système | Docker du poste | Rocky Linux 9, SELinux en mode Enforcing |
+| TLS | non (HTTP) | non (HTTP) |
+
+Pièges rencontrés :
+
+- Caddy doit écouter sur le port 80 dans son conteneur : Rallly joint Authentik par l'alias réseau, sur ce port.
+- Un provider OIDC créé par script n'a aucun `grant_types` : Authentik refuse alors la connexion. Les blueprints les déclarent.
+- La VM n'avait pas de `/etc/resolv.conf` : DNS configuré via NetworkManager.
+- SELinux empêche systemd de lancer le runner depuis le home : ses exécutables ont l'étiquette `bin_t`.
+
+## Sécurité : choix et limites
+
+En place :
+
+- Un seul port publié (Caddy). Bases de données et stockage sont sur le réseau `backend`, interne et sans accès extérieur.
+- `no-new-privileges` sur tous les services. Caddy tourne en non-root, en lecture seule, sans capabilities superflues.
+- Secrets hors dépôt (`.env` ignoré), variables obligatoires sans valeur par défaut, images à version épinglée (sauf Rallly : `lukevella/rallly:4`).
+- Accès à Rallly limité aux groupes `rallly-admins` et `rallly-users` d'Authentik.
+- Dépôt public : les workflows des PR externes exigent une approbation, car le runner exécute du code sur la VM.
+
+Limites assumées :
+
+- HTTP sans TLS : les échanges (dont les mots de passe) ne sont pas chiffrés, la VM n'est joignable que via le VPN.
+- Le runner appartient au groupe `docker`, équivalent à root sur la VM.
+- Connexion SSH en `root` sur la VM.
+- Les services autres que Caddy ne sont pas tous durcis (lecture seule, non-root).
+
 ## Authentik (blueprints)
 
 La config Authentik est versionnée dans `authentik/blueprints/` (montée dans `/blueprints/custom`) et appliquée au démarrage, sans clic :
@@ -99,7 +136,8 @@ Note : Rallly joint Authentik par `http://<AUTHENTIK_HOST>` (port 80 du réseau 
 ## Reste à faire
 
 - [x] Blueprints Authentik (SSO, groupes/policies, invitation externe) : testé en local : SSO, refus sans groupe, invitation
+- [x] CI/CD : validation, scan de la config, déploiement automatique sur la VM
+- [x] Déploiement VM Énov et écarts local/VM
 - [ ] Durcissement et scan d'images
-- [ ] CI/CD (GitHub Actions → GHCR)
-- [ ] Fork de Rallly et features (plafond de participants, expiration, liste d'attente)
-- [ ] Déploiement VM Énov et écarts local/VM
+- [ ] Build et publication des images (GHCR)
+- [ ] Fork de Rallly et features (plafond de participants par créneau, expiration automatique, liste d'attente)
