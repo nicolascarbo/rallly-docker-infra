@@ -2,8 +2,22 @@ x-security: &security
   security_opt:
     - no-new-privileges:true
 
-x-authentik: &authentik
+x-hardened: &hardened
   <<: *security
+  read_only: true
+  cap_drop: [ALL]
+
+x-postgres: &postgres
+  <<: *hardened
+  cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+  tmpfs:
+    - /tmp
+    - /var/run/postgresql:uid=70,gid=70
+
+x-authentik: &authentik
+  <<: *hardened
+  tmpfs:
+    - /tmp
   image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2026.8.5}
   restart: unless-stopped
   depends_on:
@@ -64,7 +78,7 @@ services:
           - ${MAIL_HOST}
 
   authentik-db:
-    <<: *security
+    <<: *postgres
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -98,9 +112,12 @@ services:
     networks: [proxy, backend]
 
   rallly:
-    <<: *security
+    <<: *hardened
     image: ${RALLLY_IMAGE:-lukevella/rallly:4}
     restart: unless-stopped
+    tmpfs:
+      - /tmp
+      - /app/apps/web/.next/cache:uid=100,gid=101
     depends_on:
       rallly-db:
         condition: service_healthy
@@ -129,7 +146,7 @@ services:
     networks: [proxy, backend]
 
   rallly-db:
-    <<: *security
+    <<: *postgres
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
@@ -145,7 +162,7 @@ services:
     networks: [backend]
 
   garage:
-    <<: *security
+    <<: *hardened
     image: dxflrs/garage:v2.3.0
     restart: unless-stopped
     command: /garage server --single-node --default-bucket
@@ -161,9 +178,12 @@ services:
     networks: [backend]
 
   mailpit:
-    <<: *security
+    <<: *hardened
     image: axllent/mailpit:v1.27
     restart: unless-stopped
+    user: "1000:1000"
+    tmpfs:
+      - /tmp:uid=1000,gid=1000
     networks: [proxy, backend]
 
 # Caddy porte les alias des noms d'hôte sur le réseau proxy : les conteneurs (Rallly) joignent
