@@ -2,7 +2,7 @@
 
 Infrastructure Docker du projet « Dev avec Docker » (M2 DEVFULLSTACK) : reverse proxy **Caddy**, SSO **Authentik** (OIDC) et **Rallly** (fork avec features), le tout en Compose.
 
-> État : stack locale en cours de mise en place. Déploiement VM Énov, CI/CD et features à venir.
+> État : stack locale et VM Énov opérationnelles (Caddy, Authentik/SSO, Rallly, CI/CD). Fork de Rallly et features à venir.
 
 ## Architecture
 
@@ -71,6 +71,32 @@ Les variables de la première section (hôtes, port, schéma) peuvent rester tel
 | `OIDC_CLIENT_SECRET` | Secret OIDC, partagé idem | `openssl rand -hex 32` |
 | `OIDC_DISCOVERY_URL` | URL de découverte OIDC (change avec `AUTHENTIK_HOST`/schéma) | `http://auth.localhost/application/o/rallly/.well-known/openid-configuration` |
 
+## Durcissement et scan d'images
+
+Tous les services tournent en lecture seule (`read_only`), sans capabilities (`cap_drop: ALL`) et avec `no-new-privileges`. Exceptions minimales :
+
+- Postgres garde `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID` et `SETUID`, nécessaires à son démarrage.
+- Garage reste en root : ses volumes appartiennent à root.
+- Authentik, Rallly, Caddy et Mailpit tournent en non-root.
+
+Le workflow CI scanne chaque image du Compose avec Trivy (failles HIGH et CRITICAL **ayant un correctif**). Le scan est informatif : il ne bloque pas le déploiement.
+
+| Image | Paquets système | Binaires / dépendances |
+|---|---|---|
+| `lukevella/rallly:4` | 15 HIGH | 29 HIGH (Node.js) |
+| `ghcr.io/goauthentik/server` | 135 HIGH, 1 CRITICAL | 30 HIGH (Python) |
+| `axllent/mailpit` | 29 HIGH, 2 CRITICAL | 53 HIGH, 1 CRITICAL (binaire Go) |
+| `caddy` | 42 HIGH, 2 CRITICAL | 63 HIGH, 4 CRITICAL (binaire Go) |
+| `postgres` 16 et 18 | 0 | 25 HIGH, 1 CRITICAL (binaire `gosu`) |
+| `dxflrs/garage` | 0 | 0 |
+
+Lecture des résultats :
+
+- Les failles viennent des images officielles, pas de notre code : elles se corrigent en changeant de version de l'image, pas dans ce dépôt.
+- Les binaires Go (Caddy, Mailpit, `gosu`) sont compilés avec une version du langage qui a des correctifs depuis.
+- L'exposition est réduite : un seul port publié, bases sur un réseau interne, conteneurs en lecture seule sans capabilities, ce qui limite l'exploitation d'une faille.
+- Suite possible : mettre à jour les tags des images, puis rendre le scan bloquant (`exit-code: "1"`).
+
 ## Déploiement VM Énov
 
 Le workflow `.github/workflows/ci.yml` valide le Compose et scanne la config avec Trivy (PR et push sur `master`). Sur un push sur `master`, il déploie sur la VM via un runner GitHub self-hosted (label `enov`).
@@ -87,7 +113,45 @@ Préparation de la VM :
 
 Réglage GitHub obligatoire, car le dépôt est public : Settings → Actions → General → Fork pull request workflows → « Require approval for all outside collaborators ». Sans lui, une PR externe pourrait exécuter du code sur la VM.
 
-Limites actuelles : le workflow déploie les images upstream, sans build ni push GHCR (à venir avec le fork de Rallly). Le scan Trivy est informatif (`exit-code: "0"`).
+Limites actuelles : au merge sur `master`, la CI construit le fork (`hlaclau/rallly-school-fork`, branche `main`), pousse l'image sur `ghcr.io/<owner>/rallly-school-fork` (`latest` + SHA), puis déploie. Les scans Trivy (config et images) sont informatifs (`exit-code: "0"`).
+
+## Écarts local / VM
+
+Le même `docker-compose.yml` et les mêmes images sont utilisés partout. Seuls l'environnement et le mode de lancement changent :
+
+| | Local | VM Énov (`10.2.192.5`) |
+|---|---|---|
+| Noms d'hôte | `*.localhost` | `*.10.2.192.5.nip.io` (résolu vers l'IP de la VM) |
+| Accès | `127.0.0.1:80` | `10.2.192.5:80`, via le VPN NetBird |
+| Fichier `.env` | `./.env`, copié de `.env.example` | `/opt/rallly/.env`, secrets générés sur la VM |
+| Lancement | `docker compose up -d` à la main | automatique par la CI à chaque push sur `master` |
+| Système | Docker du poste | Rocky Linux 9, SELinux en mode Enforcing |
+| TLS | non (HTTP) | non (HTTP) |
+
+Pièges rencontrés :
+
+- Caddy doit écouter sur le port 80 dans son conteneur : Rallly joint Authentik par l'alias réseau, sur ce port.
+- Un provider OIDC créé par script n'a aucun `grant_types` : Authentik refuse alors la connexion. Les blueprints les déclarent.
+- La VM n'avait pas de `/etc/resolv.conf` : DNS configuré via NetworkManager.
+- SELinux empêche systemd de lancer le runner depuis le home : ses exécutables ont l'étiquette `bin_t`.
+
+## Sécurité : choix et limites
+
+En place :
+
+- Un seul port publié (Caddy). Bases de données et stockage sont sur le réseau `backend`, interne et sans accès extérieur.
+- `read_only`, `cap_drop: ALL` et `no-new-privileges` sur tous les services (détail dans « Durcissement et scan d'images »).
+- Secrets hors dépôt (`.env` ignoré), variables obligatoires sans valeur par défaut, images à version épinglée (sauf Rallly : image du fork, tag `latest` sur GHCR).
+- Accès à Rallly limité aux groupes `rallly-admins` et `rallly-users` d'Authentik.
+- Dépôt public : les workflows des PR externes exigent une approbation, car le runner exécute du code sur la VM.
+
+Limites assumées :
+
+- HTTP sans TLS : les échanges (dont les mots de passe) ne sont pas chiffrés, la VM n'est joignable que via le VPN.
+- Le runner appartient au groupe `docker`, équivalent à root sur la VM.
+- Connexion SSH en `root` sur la VM.
+- Garage tourne en root et Postgres garde quelques capabilities, nécessaires à leur démarrage.
+- Les failles des images officielles ne sont pas corrigées : le scan est informatif, il ne bloque pas le déploiement.
 
 ## Authentik (blueprints)
 
@@ -107,7 +171,8 @@ Note : Rallly joint Authentik par `http://<AUTHENTIK_HOST>` (port 80 du réseau 
 ## Reste à faire
 
 - [x] Blueprints Authentik (SSO, groupes/policies, invitation externe) : testé en local : SSO, refus sans groupe, invitation
-- [ ] Durcissement et scan d'images
-- [ ] CI/CD (GitHub Actions → GHCR)
-- [ ] Fork de Rallly et features (plafond de participants, expiration, liste d'attente)
-- [ ] Déploiement VM Énov et écarts local/VM
+- [x] CI/CD : validation, scan de la config, déploiement automatique sur la VM
+- [x] Déploiement VM Énov et écarts local/VM
+- [x] Durcissement et scan d'images
+- [ ] Build et publication des images (GHCR)
+- [ ] Fork de Rallly et features (plafond de participants par créneau, expiration automatique, liste d'attente)
