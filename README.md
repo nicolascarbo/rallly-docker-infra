@@ -92,9 +92,13 @@ Inviter un externe : Authentik > Directory > Invitations > `demo-invite-externe`
 
 Statut des blueprints : Authentik > Customization > Blueprints.
 
+Comptes de démo : `demo-admin` (groupe `rallly-admins`) et `demo-user` (groupe `rallly-users`), mots de passe `DEMO_ADMIN_PASSWORD` / `DEMO_USER_PASSWORD`. Un utilisateur sans groupe est refusé sur Rallly.
+
+Note : Rallly joint Authentik par `http://<AUTHENTIK_HOST>` (port 80 du réseau Docker), donc Caddy écoute sur 80 dans son conteneur. `HTTP_PORT` ne change que le port publié sur l'hôte.
+
 ## Reste à faire
 
-- [x] Blueprints Authentik (SSO, groupes/policies, invitation externe) : à valider en conditions réelles
+- [x] Blueprints Authentik (SSO, groupes/policies, invitation externe) : testé en local : SSO, refus sans groupe, invitation
 - [ ] Durcissement et scan d'images
 - [ ] CI/CD (GitHub Actions → GHCR)
 - [ ] Fork de Rallly et features (plafond de participants, expiration, liste d'attente)
