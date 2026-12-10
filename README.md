@@ -6,12 +6,20 @@ Infrastructure Docker du projet « Dev avec Docker » (M2 DEVFULLSTACK) : revers
 
 ## Architecture
 
-```
-navigateur ──► Caddy (seul port publié)
-                 ├─ auth.localhost   ► authentik-server ─► authentik-db (Postgres)
-                 │                     authentik-worker
-                 ├─ rallly.localhost ► rallly ─► rallly-db (Postgres), garage (S3)
-                 └─ mail.localhost   ► mailpit (SMTP de lab)
+```mermaid
+flowchart TD
+    navigateur["Navigateur"] -->|"HTTP : application et redirections OIDC"| caddy["Caddy : seul port publié"]
+    caddy -->|"HTTP : Authentik"| auth["authentik-server"]
+    caddy -->|"HTTP : Rallly"| rallly["Rallly"]
+    caddy -->|"HTTP : interface mail"| mailpit["Mailpit"]
+    rallly -->|"HTTP : découverte OIDC via l'adresse Authentik"| caddy
+    auth -->|"PostgreSQL"| authdb["authentik-db"]
+    worker["authentik-worker"] -->|"PostgreSQL"| authdb
+    rallly -->|"PostgreSQL"| ralldb["rallly-db"]
+    rallly -->|"S3"| garage["Garage"]
+    auth -->|"SMTP"| mailpit
+    worker -->|"SMTP"| mailpit
+    rallly -->|"SMTP"| mailpit
 ```
 
 - Réseau `proxy` : Caddy et les services web. Caddy y porte les alias des noms d'hôte, donc Rallly joint Authentik avec la même URL que le navigateur (nécessaire à l'OIDC).
