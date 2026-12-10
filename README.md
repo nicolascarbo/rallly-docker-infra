@@ -105,7 +105,7 @@ Préparation de la VM :
 
 Réglage GitHub obligatoire, car le dépôt est public : Settings → Actions → General → Fork pull request workflows → « Require approval for all outside collaborators ». Sans lui, une PR externe pourrait exécuter du code sur la VM.
 
-Limites actuelles : le workflow déploie les images upstream, sans build ni push GHCR (à venir avec le fork de Rallly). Le scan Trivy est informatif (`exit-code: "0"`).
+Limites actuelles : le workflow déploie les images upstream, sans build ni push GHCR (à venir avec le fork de Rallly). Les scans Trivy (config et images) sont informatifs (`exit-code: "0"`).
 
 ## Écarts local / VM
 
@@ -132,7 +132,7 @@ Pièges rencontrés :
 En place :
 
 - Un seul port publié (Caddy). Bases de données et stockage sont sur le réseau `backend`, interne et sans accès extérieur.
-- `no-new-privileges` sur tous les services. Caddy tourne en non-root, en lecture seule, sans capabilities superflues.
+- `read_only`, `cap_drop: ALL` et `no-new-privileges` sur tous les services (détail dans « Durcissement et scan d'images »).
 - Secrets hors dépôt (`.env` ignoré), variables obligatoires sans valeur par défaut, images à version épinglée (sauf Rallly : `lukevella/rallly:4`).
 - Accès à Rallly limité aux groupes `rallly-admins` et `rallly-users` d'Authentik.
 - Dépôt public : les workflows des PR externes exigent une approbation, car le runner exécute du code sur la VM.
@@ -142,7 +142,8 @@ Limites assumées :
 - HTTP sans TLS : les échanges (dont les mots de passe) ne sont pas chiffrés, la VM n'est joignable que via le VPN.
 - Le runner appartient au groupe `docker`, équivalent à root sur la VM.
 - Connexion SSH en `root` sur la VM.
-- Les services autres que Caddy ne sont pas tous durcis (lecture seule, non-root).
+- Garage tourne en root et Postgres garde quelques capabilities, nécessaires à leur démarrage.
+- Les failles des images officielles ne sont pas corrigées : le scan est informatif, il ne bloque pas le déploiement.
 
 ## Authentik (blueprints)
 
@@ -164,6 +165,6 @@ Note : Rallly joint Authentik par `http://<AUTHENTIK_HOST>` (port 80 du réseau 
 - [x] Blueprints Authentik (SSO, groupes/policies, invitation externe) : testé en local : SSO, refus sans groupe, invitation
 - [x] CI/CD : validation, scan de la config, déploiement automatique sur la VM
 - [x] Déploiement VM Énov et écarts local/VM
-- [ ] Durcissement et scan d'images
+- [x] Durcissement et scan d'images
 - [ ] Build et publication des images (GHCR)
 - [ ] Fork de Rallly et features (plafond de participants par créneau, expiration automatique, liste d'attente)
