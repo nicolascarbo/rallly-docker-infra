@@ -27,7 +27,14 @@ jobs:
           scan-type: config
           scan-ref: .
           severity: HIGH,CRITICAL
+          format: json
+          output: trivy-config.json
           exit-code: "0"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trivy-config
+          path: trivy-config.json
 
   images:
     name: List images
@@ -59,7 +66,61 @@ jobs:
           image-ref: ${{ matrix.image }}
           severity: HIGH,CRITICAL
           ignore-unfixed: true
+          format: json
+          output: trivy-image.json
           exit-code: "0"
+
+      - name: Artifact name
+        if: always()
+        run: echo "NAME=trivy-image-$(echo '${{ matrix.image }}' | tr -c 'A-Za-z0-9\n' '_')" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.NAME }}
+          path: trivy-image.json
+          if-no-files-found: ignore
+
+  trivy-comment:
+    name: Comment Trivy results on PR
+    needs: [validate, scan-images]
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: trivy-*
+          path: reports
+
+      - name: Build and post comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "<!-- trivy-report -->"
+            echo "## Trivy scan"
+            echo
+            echo "Failles HIGH/CRITICAL (images : seulement celles avec correctif). Scan informatif, ne bloque pas."
+            echo
+            echo "| Cible | HIGH | CRITICAL |"
+            echo "|---|---:|---:|"
+            for f in reports/*/*.json; do
+              jq -r '
+                [.Results[]? | (.Vulnerabilities // [])[], (.Misconfigurations // [])[]] as $all
+                | "| `\(.ArtifactName)` | \([$all[] | select(.Severity=="HIGH")] | length) | \([$all[] | select(.Severity=="CRITICAL")] | length) |"
+              ' "$f"
+            done
+            echo
+            echo "[Détails dans le run]($RUN_URL)"
+          } > comment.md
+          # Un seul commentaire, mis à jour à chaque push
+          gh pr comment "$PR" --edit-last --create-if-none --body-file comment.md
 
   build:
     name: Build Rallly fork image
