@@ -29,6 +29,36 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: "0"
 
+  images:
+    name: List images
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: list
+        run: |
+          cp .env.example .env
+          echo "list=$(docker compose config --images | sort -u | jq -R -s -c 'split("\n")[:-1]')" >> "$GITHUB_OUTPUT"
+
+  scan-images:
+    name: Scan ${{ matrix.image }}
+    needs: images
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.images.outputs.list) }}
+    steps:
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
+
   deploy:
     name: Deploy to Énov VM
     needs: validate
