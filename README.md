@@ -61,6 +61,24 @@ Les variables de la première section (hôtes, port, schéma) peuvent rester tel
 | `S3_SECRET_ACCESS_KEY` | Secret S3 (64 caractères hexadécimaux) | `openssl rand -hex 32` |
 | `OIDC_*` | SSO Rallly, à remplir après avoir créé le provider dans Authentik | laisser vide au début |
 
+## Déploiement VM Énov
+
+Le workflow `.github/workflows/ci.yml` valide le Compose et scanne la config avec Trivy (PR et push sur `master`). Sur un push sur `master`, il déploie sur la VM via un runner GitHub self-hosted (label `enov`).
+
+Le `.env` de production n'est jamais dans le dépôt : il vit sur la VM, dans `/opt/rallly/.env`.
+
+Préparation de la VM :
+
+1. Installer Docker et le plugin Compose.
+2. Créer un utilisateur dédié (ex. `runner`) dans le groupe `docker` (équivaut à root sur la VM).
+3. Créer `/opt/rallly/.env` avec les vrais secrets, lisible par cet utilisateur, droits `600`.
+4. GitHub → Settings → Actions → Runners → New self-hosted runner (Linux), avec le label `enov`, puis `./svc.sh install && ./svc.sh start`.
+5. Vérifier que la VM peut joindre `github.com` et `ghcr.io` (le filtrage sortant d'Énov n'est pas documenté).
+
+Réglage GitHub obligatoire, car le dépôt est public : Settings → Actions → General → Fork pull request workflows → « Require approval for all outside collaborators ». Sans lui, une PR externe pourrait exécuter du code sur la VM.
+
+Limites actuelles : le workflow déploie les images upstream, sans build ni push GHCR (à venir avec le fork de Rallly). Le scan Trivy est informatif (`exit-code: "0"`).
+
 ## Reste à faire
 
 - [ ] Configurer le SSO Authentik → Rallly, les groupes/policies et l'invitation externe
