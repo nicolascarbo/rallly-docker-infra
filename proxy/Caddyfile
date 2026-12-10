@@ -1,6 +1,6 @@
 {
 	auto_https off
-	http_port 8080
+	http_port 80
 }
 
 {$PUBLIC_SCHEME}://{$AUTHENTIK_HOST} {
