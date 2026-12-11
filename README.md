@@ -2,7 +2,7 @@
 
 Infrastructure Docker du projet « Dev avec Docker » (M2 DEVFULLSTACK) : reverse proxy **Caddy**, SSO **Authentik** (OIDC) et **Rallly** (fork avec features), le tout en Compose.
 
-> État : stack locale et VM Énov opérationnelles (Caddy, Authentik/SSO, Rallly, CI/CD). Fork de Rallly et features à venir.
+> État : stack locale et VM Énov opérationnelles (Caddy, Authentik/SSO, Rallly, CI/CD). La VM tourne sur l'image du fork de Rallly, avec ses features.
 
 ## Architecture
 
@@ -194,7 +194,7 @@ La config Authentik est versionnée dans `authentik/blueprints/` (montée dans `
 - `rallly-sso.yaml` : provider + application OIDC `rallly`, groupes `rallly-admins` (superuser Authentik) et `rallly-users`, policies d'accès. Un utilisateur sans l'un de ces groupes est refusé sur Rallly.
 - `rallly-invitation.yaml` : flux d'invitation externe `rallly-invitation`. L'invité remplit un formulaire et est créé dans `rallly-users`. Sans jeton valide, le flux s'arrête.
 
-Inviter un externe : Authentik > Directory > Invitations > `demo-invite-externe` (ou en créer une), puis ouvrir `http://auth.localhost/if/flow/rallly-invitation/?itoken=<id>`.
+Inviter un externe : Authentik > Directory > Invitations > `demo-invite-externe` (ou en créer une), puis ouvrir `http://auth.localhost/if/flow/rallly-invitation/?itoken=<id>`. Sur la VM : `http://auth.10.2.192.5.nip.io/if/flow/rallly-invitation/?itoken=<id>`.
 
 Statut des blueprints : Authentik > Customization > Blueprints.
 
@@ -202,11 +202,21 @@ Comptes de démo : `demo-admin` (groupe `rallly-admins`) et `demo-user` (groupe 
 
 Note : Rallly joint Authentik par `http://<AUTHENTIK_HOST>` (port 80 du réseau Docker), donc Caddy écoute sur 80 dans son conteneur. `HTTP_PORT` ne change que le port publié sur l'hôte.
 
+## Fork de Rallly
+
+Le code applicatif est dans le fork [`hlaclau/rallly-school-fork`](https://github.com/hlaclau/rallly-school-fork) (branche `main`), pas dans ce dépôt. La CI en construit l'image (`apps/web/Dockerfile`), la publie sur `ghcr.io/<owner>/rallly-school-fork` et la VM la déploie : c'est la valeur par défaut de `RALLLY_IMAGE` dans le Compose.
+
+Features du fork :
+
+- Plafond de participants par créneau (n°3 du catalogue)
+- Expiration automatique du sondage (n°4 du catalogue)
+
 ## Reste à faire
 
 - [x] Blueprints Authentik (SSO, groupes/policies, invitation externe) : testé en local : SSO, refus sans groupe, invitation
 - [x] CI/CD : validation, scan de la config, déploiement automatique sur la VM
 - [x] Déploiement VM Énov et écarts local/VM
 - [x] Durcissement et scan d'images
-- [ ] Build et publication des images (GHCR)
-- [ ] Fork de Rallly et features (plafond de participants par créneau, expiration automatique, liste d'attente)
+- [x] Build et publication des images (GHCR)
+- [x] Fork de Rallly et features du catalogue (plafond de participants, expiration automatique)
+- [ ] Feature libre : liste d'attente (optionnelle)
