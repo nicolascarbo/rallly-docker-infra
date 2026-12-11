@@ -208,7 +208,7 @@ Le code applicatif est dans le fork [`hlaclau/rallly-school-fork`](https://githu
 
 ## Features
 
-Deux features du catalogue du sujet, développées dans le fork (PR #1 du fork) et testées sur la VM. Les tests unitaires de la règle de places sont dans `apps/web/src/features/poll/participant/mutations.test.ts`, côté fork.
+Deux features du catalogue du sujet et une feature libre, développées dans le fork. Les deux features du catalogue sont testées sur la VM. Les tests unitaires de la règle de places sont dans `apps/web/src/features/poll/participant/mutations.test.ts`, côté fork.
 
 ### Plafond de participants par créneau (n°3, issues Rallly #155 et #204)
 
@@ -234,6 +234,14 @@ Deux features du catalogue du sujet, développées dans le fork (PR #1 du fork) 
 |---|---|
 | ![Paramètre d'expiration](docs/images/expiration-parametre.png) | ![Vote refusé après l'échéance](docs/images/expiration-refus.png) |
 
+### Liste d'attente par créneau (feature libre)
+
+**Problème.** Quand un créneau est plein, un participant qui voulait y répondre « oui » est simplement refusé. Si quelqu'un se désiste ensuite, la place reste vide et personne n'est prévenu.
+
+**Règle.** Un participant peut rejoindre ou quitter la liste d'attente d'un créneau complet. Quand une place se libère, le premier de la liste reçoit automatiquement un « oui », tant que le sondage accepte encore les votes. Si le plafond est augmenté ou supprimé, les places disponibles sont attribuées dans l'ordre d'arrivée. Les attributions se font sous le verrou du sondage : le plafond reste respecté même avec des réponses simultanées.
+
+**Périmètre.** Aucun e-mail n'est envoyé : les autres navigateurs doivent recharger la page pour voir une promotion. La feature repose sur le plafond de participants et sur une migration de base de données (`20261211120000_add_slot_waitlist`), appliquée au démarrage de Rallly. Ses tests d'intégration (ordre d'arrivée, concurrence, expiration) sont dans le fork.
+
 ## Reste à faire
 
 - [x] Blueprints Authentik (SSO, groupes/policies, invitation externe) : testé en local : SSO, refus sans groupe, invitation
@@ -242,4 +250,4 @@ Deux features du catalogue du sujet, développées dans le fork (PR #1 du fork) 
 - [x] Durcissement et scan d'images
 - [x] Build et publication des images (GHCR)
 - [x] Fork de Rallly et features du catalogue (plafond de participants, expiration automatique)
-- [ ] Feature libre : liste d'attente (optionnelle)
+- [x] Feature libre : liste d'attente (développée dans le fork)
