@@ -206,10 +206,33 @@ Note : Rallly joint Authentik par `http://<AUTHENTIK_HOST>` (port 80 du réseau 
 
 Le code applicatif est dans le fork [`hlaclau/rallly-school-fork`](https://github.com/hlaclau/rallly-school-fork) (branche `main`), pas dans ce dépôt. La CI en construit l'image (`apps/web/Dockerfile`), la publie sur `ghcr.io/<owner>/rallly-school-fork` et la VM la déploie : c'est la valeur par défaut de `RALLLY_IMAGE` dans le Compose.
 
-Features du fork :
+## Features
 
-- Plafond de participants par créneau (n°3 du catalogue)
-- Expiration automatique du sondage (n°4 du catalogue)
+Deux features du catalogue du sujet, développées dans le fork (PR #1 du fork) et testées sur la VM. Les tests unitaires de la règle de places sont dans `apps/web/src/features/poll/participant/mutations.test.ts`, côté fork.
+
+### Plafond de participants par créneau (n°3, issues Rallly #155 et #204)
+
+**Problème.** Rallly n'a aucune limite : tout le monde peut répondre « oui » sur un même créneau.
+
+**Règle.** Le paramètre **« Participant limit per option »** (de 1 à 10 000) fixe le nombre de « oui » par créneau. Seul « oui » prend une place : « si nécessaire » et « non » n'en prennent pas. La règle est vérifiée **côté serveur**, sous verrou : deux réponses simultanées ne peuvent pas prendre la dernière place. Un participant qui modifie sa propre réponse garde sa place.
+
+**Résultat.** Au-delà du plafond, le vote est refusé avec un message explicite.
+
+| Paramètre dans la création du sondage | Vote refusé sur un créneau plein |
+|---|---|
+| ![Paramètre du plafond](docs/images/plafond-parametre.png) | ![Vote refusé](docs/images/plafond-refus.png) |
+
+### Expiration automatique du sondage (n°4, issues Rallly #134 et #441)
+
+**Problème.** Un sondage reste ouvert tant que l'organisateur ne le ferme pas à la main.
+
+**Règle.** Le paramètre **« Expiry »** fixe une date et une heure, obligatoirement dans le futur à la création. À cette échéance, le sondage se ferme tout seul (tâche automatique). Les écritures sont refusées dès l'échéance, sans attendre le passage de cette tâche : le serveur contrôle lui-même la date.
+
+**Résultat.** Après l'échéance, plus aucune réponse n'est acceptée.
+
+| Paramètre dans la création du sondage | Vote refusé après l'échéance |
+|---|---|
+| ![Paramètre d'expiration](docs/images/expiration-parametre.png) | ![Vote refusé après l'échéance](docs/images/expiration-refus.png) |
 
 ## Reste à faire
 
