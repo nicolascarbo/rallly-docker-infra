@@ -100,6 +100,9 @@ entries:
     attrs:
       user_creation_mode: always_create
       create_users_as_inactive: false
+      # Par défaut les utilisateurs créés par un flux d'inscription sont "external" et se font
+      # refuser l'interface Authentik ("Interface can only be accessed by internal users").
+      user_type: internal
       # L'utilisateur invité rejoint automatiquement rallly-users (accès à Rallly, rien d'autre).
       create_users_group: !KeyOf group-users
 
